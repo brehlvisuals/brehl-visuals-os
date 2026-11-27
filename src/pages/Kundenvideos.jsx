@@ -3,7 +3,7 @@ import { useSearchParams, useNavigate } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../components/AuthProvider'
 import { BrandMark } from '../components/BrandMark'
-import { metricool, auswerten, ampel, alsDatum, alsVideo, zaehlNetze } from '../lib/kundenvideos'
+import { metricool, auswerten, ampel, alsDatum, alsVideo, zaehlNetze, grundNichtGezaehlt } from '../lib/kundenvideos'
 
 const NETZ = { instagram: 'Instagram', tiktok: 'TikTok', youtube: 'YouTube', facebook: 'Facebook', linkedin: 'LinkedIn', twitter: 'X', pinterest: 'Pinterest', threads: 'Threads', gmb: 'Google', bluesky: 'Bluesky' }
 const VIDEO_NETZE = ['instagram', 'tiktok', 'youtube', 'facebook']
@@ -162,7 +162,7 @@ function Legende() {
         <div className="flex gap-2"><span className="text-[10.5px] font-semibold px-2 py-0.5 rounded-full bg-[#ff9f0a]/15 text-[#9a5b00] whitespace-nowrap h-fit">Dreh planen</span><span>es fehlen Videos und es ist noch kein Dreh angesetzt</span></div>
       </div>
       <p className="text-xs text-ink-2 mt-3 pt-3 border-t hairline">
-        <b className="text-ink">Gezählt</b> (online, geplant, Monatsziel) werden nur <b className="text-ink">Videos</b> auf Instagram, TikTok, YouTube oder Facebook – je Beitrag einmal, egal auf wie vielen Plattformen. Reine LinkedIn-Beiträge zählen nicht. Pro Kunde lässt sich das einschränken (z. B. Bierschneider: nur TikTok).
+        <b className="text-ink">Gezählt</b> (online, geplant, Monatsziel) werden nur <b className="text-ink">Reels</b> auf Instagram, TikTok, YouTube oder Facebook – jedes Video einmal, egal auf wie vielen Plattformen und auch wenn es mehrfach eingeplant ist. Stories, Bilder, Karussells und LinkedIn zählen nicht. Pro Kunde lässt sich das einschränken (z. B. Bierschneider: nur TikTok).
         Die <b className="text-ink">Freigabe-Warnungen</b> umfassen dagegen alle Beiträge, auch LinkedIn.
       </p>
     </div>
@@ -340,7 +340,8 @@ function KundenDetail({ k, a, monat, isAdmin, onClose, onSpeichern, onDreh }) {
                 {liste.map(roh => {
                   const v = alsVideo(roh, k)
                   const p = v || roh
-                  const zaehltNicht = !v ? (!roh.video ? 'kein Video – zählt nicht' : (roh.netzwerke || []).every(n => n.netz === 'linkedin') ? 'nur LinkedIn – zählt nicht' : 'Plattform zählt nicht') : null
+                  const doppelt = v && a.imMonat.concat(a.geplant).some(g => (g.doppelte || []).some(d => (d.uuid || d.id) === (roh.uuid || roh.id)))
+                  const zaehltNicht = !v ? grundNichtGezaehlt(roh) : doppelt ? 'doppelt eingeplant – zählt einmal' : null
                   const d = alsDatum(p.datum)
                   const vorbei = d < new Date()
                   const st = p.status === 'online' || p.status === 'teilweise' ? ['online', 'gruen']
@@ -388,7 +389,7 @@ function KundenDetail({ k, a, monat, isAdmin, onClose, onSpeichern, onDreh }) {
                       className={`text-xs font-medium px-3 py-1.5 rounded-full transition ${nur.includes(n) ? 'bg-[#ff6b01] text-white' : 'bg-black/[0.05] text-ink-2 hover:bg-black/[0.08]'}`}>{NETZ[n]}</button>
                   ))}
                 </div>
-                <p className="text-[11px] text-ink-3 mt-1.5">{nur.length ? `Nur Videos auf ${nur.map(n => NETZ[n]).join(', ')} zählen.` : 'Nichts gewählt = alle Video-Plattformen zählen.'} Reine LinkedIn-Beiträge zählen nie.</p>
+                <p className="text-[11px] text-ink-3 mt-1.5">{nur.length ? `Nur Videos auf ${nur.map(n => NETZ[n]).join(', ')} zählen.` : 'Nichts gewählt = alle Reel-Plattformen zählen.'} Stories und LinkedIn zählen nie.</p>
               </div>
               <div>
                 <label className="label">Metricool-Marke(n)</label>

@@ -28,7 +28,7 @@ async function mc(pfad, params) {
 }
 
 // Beitrag auf das Nötige reduzieren
-function schlank(p) {
+export function schlank(p) {
   const prov = Array.isArray(p.providers) ? p.providers : []
   const st = prov.map(x => String(x.status || '').toUpperCase())
   const status = st.length && st.every(s => s === 'PUBLISHED') ? 'online'
@@ -36,20 +36,29 @@ function schlank(p) {
     : st.some(s => ['ERROR', 'FAILED', 'REJECTED'].includes(s)) ? 'fehler'
     : 'geplant'
   const freigabe = p.postApprovalData?.approvalStatus || null   // pending | approved | rejected | null (ohne Freigabe-Prozess)
-  // Video? (Datei-Endung oder Reel/Short/Video-Typ) – nur Videos zählen fürs Monatsziel
+  // Video? (Datei-Endung oder Reel/Short/Video-Typ)
   const media = Array.isArray(p.media) ? p.media : []
-  const video = media.some(m => /\.(mp4|mov|m4v|webm|avi)(\?|#|$)/i.test(String(m || '')) || /\/video\//i.test(String(m || '')))
-    || ['REEL', 'TRIAL_REEL'].includes(String(p.instagramData?.type || '').toUpperCase())
-    || String(p.facebookData?.type || '').toUpperCase() === 'REEL'
-    || prov.some(x => ['youtube', 'tiktok'].includes(x.network)) && media.length > 0
+  const videoDatei = media.some(m => /\.(mp4|mov|m4v|webm|avi)(\?|#|$)/i.test(String(m || '')) || /\/video\//i.test(String(m || '')))
+  const igTyp = String(p.instagramData?.type || '').toUpperCase(), fbTyp = String(p.facebookData?.type || '').toUpperCase()
+  const video = videoDatei || ['REEL', 'TRIAL_REEL'].includes(igTyp) || fbTyp === 'REEL'
+  // Pro Plattform: ist es ein REEL (zählt fürs Monatsziel)? Stories, Bilder, Karussells, LinkedIn/X & Co. zählen nie.
+  const reelAuf = netz => netz === 'instagram' ? igTyp !== 'STORY' && (['REEL', 'TRIAL_REEL'].includes(igTyp) || videoDatei)
+    : netz === 'facebook' ? fbTyp !== 'STORY' && (fbTyp === 'REEL' || videoDatei)
+    : netz === 'tiktok' ? videoDatei
+    : netz === 'youtube' ? true
+    : false
+  const artAuf = netz => netz === 'instagram' ? igTyp : netz === 'facebook' ? fbTyp : netz === 'youtube' ? String(p.youtubeData?.type || '').toUpperCase() : null
+  // Für doppelt eingeplante Videos: gleiche Videodatei bzw. gleicher Text am gleichen Tag = dasselbe Video
+  const datei = String(media.find(m => /\.(mp4|mov|m4v|webm|avi)(\?|#|$)/i.test(String(m || ''))) || '').split('?')[0] || null
+  const textKey = String(p.text || '').toLowerCase().replace(/https?:\S+/g, '').replace(/[^a-z0-9äöüß]+/g, ' ').trim().slice(0, 60) || null
   return {
     id: p.id, uuid: p.uuid,
     datum: p.publicationDate?.dateTime || null,        // Ortszeit Berlin, ohne Offset
     text: String(p.text || '').split('\n')[0].slice(0, 140),
     titel: p.instagramData?.type ? (p.facebookData?.title || p.tiktokData?.title || p.youtubeData?.title || null) : (p.youtubeData?.title || null),
-    status, freigabe, video,
+    status, freigabe, video, datei, textKey,
     entwurf: !!p.draft,
-    netzwerke: prov.map(x => ({ netz: x.network, status: x.status, url: x.publicUrl || null })),
+    netzwerke: prov.map(x => ({ netz: x.network, status: x.status, url: x.publicUrl || null, reel: reelAuf(x.network), art: artAuf(x.network) })),
     notizen: Array.isArray(p.notes) ? p.notes.filter(n => !n.deleted).length : 0,
     ungelesen: !!p.hasNotReadNotes,
   }

@@ -14,27 +14,63 @@ export async function metricool(params) {
   return body
 }
 
-// Welche Plattformen eines Beitrags zählen fürs Monatsziel?
-// Nie LinkedIn (dort sind es Textbeiträge oder Duplikate). Optional pro Kunde eingeschränkt (z. B. Bierschneider = nur TikTok).
+// Fürs Monatsziel zählen NUR REELS (Felix, 27.11.2026):
+// – pro Plattform nur Reels/Shorts/TikTok-Videos (n.reel aus api/metricool.js) – keine Stories, Bilder, Karussells
+// – nur Instagram, Facebook, TikTok, YouTube (nie LinkedIn, X …); pro Kunde einschränkbar (z. B. Bierschneider = nur TikTok)
+// – dasselbe Video mehrfach eingeplant (z. B. LIXUP: Hauptpost + extra IG-Reel) zählt nur EINMAL (siehe reelsZaehlen)
+const REEL_NETZE = ['instagram', 'facebook', 'tiktok', 'youtube']
 export function zaehlNetze(p, kunde) {
   const nur = kunde?.zaehl_netzwerke || []
-  return (p.netzwerke || []).filter(n => n.netz !== 'linkedin' && (!nur.length || nur.includes(n.netz)))
+  return (p.netzwerke || []).filter(n => n.reel === true && REEL_NETZE.includes(n.netz) && (!nur.length || nur.includes(n.netz)))
 }
-// Zählt der Beitrag als Video fürs Monatsziel? Wenn ja, mit Status nur aus den zählenden Plattformen.
-export function alsVideo(p, kunde) {
-  const netze = zaehlNetze(p, kunde)
-  if (!p.video || !netze.length) return null
+function statusAus(netze) {
   const st = netze.map(n => String(n.status || '').toUpperCase())
-  const status = st.every(s => s === 'PUBLISHED') ? 'online'
+  return st.every(s => s === 'PUBLISHED') ? 'online'
     : st.some(s => s === 'PUBLISHED') ? 'teilweise'
     : st.some(s => ['ERROR', 'FAILED', 'REJECTED'].includes(s)) ? 'fehler' : 'geplant'
-  return { ...p, status }
+}
+// Zählt der Beitrag als Reel fürs Monatsziel? Wenn ja, mit Status nur aus den zählenden Plattformen.
+export function alsVideo(p, kunde) {
+  const netze = zaehlNetze(p, kunde)
+  if (!netze.length) return null
+  return { ...p, status: statusAus(netze) }
+}
+// Warum zählt ein Beitrag nicht? (Anzeige in der Liste)
+export function grundNichtGezaehlt(p) {
+  const n = p.netzwerke || []
+  if (n.length && n.every(x => ['STORY'].includes(String(x.art || '').toUpperCase()))) return 'Story – zählt nicht'
+  if (n.length && n.every(x => x.netz === 'linkedin')) return 'nur LinkedIn – zählt nicht'
+  if (!p.video) return 'kein Reel – zählt nicht'
+  if (n.some(x => String(x.art || '').toUpperCase() === 'STORY')) return 'Story – zählt nicht'
+  return 'Plattform zählt nicht'
+}
+const tag = s => String(s || '').slice(0, 10)
+// Alle zählenden Reels eines Kunden – doppelt eingeplante Videos (gleiche Datei oder gleicher Text am selben Tag) zusammengefasst.
+// Ergebnis-Beitrag: frühester Termin, Plattformen vereint, `doppelte` = weitere Beiträge desselben Videos.
+export function reelsZaehlen(alle, kunde) {
+  const gruppen = []
+  const sortiert = alle.map(p => alsVideo(p, kunde)).filter(Boolean).sort((a, b) => String(a.datum).localeCompare(String(b.datum)))
+  for (const p of sortiert) {
+    const g = gruppen.find(x => (p.datei && x.dateien.has(p.datei)) || (p.textKey && x.texte.has(p.textKey + '|' + tag(p.datum))))
+    if (g) {
+      g.posts.push(p)
+      if (p.datei) g.dateien.add(p.datei)
+      if (p.textKey) g.texte.add(p.textKey + '|' + tag(p.datum))
+    } else {
+      gruppen.push({ posts: [p], dateien: new Set(p.datei ? [p.datei] : []), texte: new Set(p.textKey ? [p.textKey + '|' + tag(p.datum)] : []) })
+    }
+  }
+  return gruppen.map(({ posts: [erst, ...rest] }) => {
+    if (!rest.length) return { ...erst, doppelte: [] }
+    const netze = [...erst.netzwerke, ...rest.flatMap(r => r.netzwerke)]
+    return { ...erst, netzwerke: netze, status: statusAus(zaehlNetze({ netzwerke: netze }, kunde)), doppelte: rest }
+  })
 }
 
 // Kennzahlen eines Kunden für einen Monat
 // Monatsziel/Balken/Verlauf: nur Videos (siehe alsVideo). Freigaben: ALLE Beiträge (auch LinkedIn).
 export function auswerten(kunde, alle, monat, drehs = []) {
-  const posts = alle.map(p => alsVideo(p, kunde)).filter(Boolean)
+  const posts = reelsZaehlen(alle, kunde)
   const jetzt = new Date()
   const mStart = new Date(monat.getFullYear(), monat.getMonth(), 1)
   const mEnde = new Date(monat.getFullYear(), monat.getMonth() + 1, 0, 23, 59, 59)

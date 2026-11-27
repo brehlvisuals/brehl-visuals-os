@@ -61,7 +61,7 @@ Das Schema `os_backup` (Stände 11.11. und 12.11.2026) bleibt mindestens bis **1
 - Claude-Chat: Finanz-/Erinnerungs-Tools laufen über `os_finanz_api` – nur mit Schlüssel `os_api_tokens.chef = true` (aktuell nur „Claude Chat (Felix)“). Neue Schlüssel nie mit chef=true anlegen, außer Felix will es ausdrücklich.
 
 ## Kundenvideos (Metricool)
-- Zählregel Monatsziel: nur Video-Beiträge auf Instagram/TikTok/YouTube/Facebook (je Beitrag einmal), reine LinkedIn-Beiträge nie; pro Kunde einschränkbar über `proj_kunden.zaehl_netzwerke` (Bierschneider = nur TikTok). Freigabe-Warnungen zählen ALLE Beiträge (auch LinkedIn). Logik in `src/lib/kundenvideos.js` (`alsVideo`, `auswerten`).
+- Zählregel Monatsziel: NUR REELS pro Plattform (`netzwerke[].reel` aus api/metricool.js: IG REEL/TRIAL_REEL bzw. Video ≠ STORY, FB REEL bzw. Video ≠ STORY, TikTok-Video, YouTube) auf Instagram/TikTok/YouTube/Facebook – keine Stories, Bilder, Karussells, nie LinkedIn/X; dasselbe Video mehrfach eingeplant (gleiche Datei oder gleicher Text am selben Tag, z. B. LIXUP Hauptpost + extra IG-Reel) zählt EINMAL (`reelsZaehlen`); pro Kunde einschränkbar über `proj_kunden.zaehl_netzwerke` (Bierschneider = nur TikTok). Freigabe-Warnungen zählen ALLE Beiträge (auch LinkedIn). Logik in `src/lib/kundenvideos.js` (`alsVideo`, `auswerten`).
 - `api/metricool.js` liest Metricool (nur lesend) mit `METRICOOL_USER_TOKEN` (Vercel-Env, nie im Browser). Zuordnung + Monatsziel in `proj_kunden` (`metricool_brand_ids`, `videos_pro_monat`, `freigabe_vorlauf_tage`; nur Admin änderbar).
 
 ## Notfall: alten Stand wiederherstellen
