@@ -800,7 +800,7 @@ function AddDrehForm({ kunden, darsteller, profiles, onSave, onClose }) {
         <label className="label">Videograph</label>
         <select className="input" value={form.zustaendig_id} onChange={e => set('zustaendig_id', e.target.value)}>
           <option value="">Person wählen</option>
-          {profiles.map(p => <option key={p.id} value={p.id}>{p.full_name || p.email}</option>)}
+          {profiles.filter(p => ['videograph', 'admin'].includes(p.role) && p.aktiv !== false).map(p => <option key={p.id} value={p.id}>{p.full_name || p.email}</option>)}
         </select>
       </div>
       <div><label className="label">Geplante Videos</label><input type="number" className="input" value={form.video_count} onChange={e => set('video_count', parseInt(e.target.value) || 0)} min={1} /></div>
